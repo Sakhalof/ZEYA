@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZEYA</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f2f4f5;color:#17212b}
+main{max-width:360px;margin:0 auto;padding:24px 16px}
+input,button,select{box-sizing:border-box;width:100%;font-size:16px;padding:12px;margin:6px 0;border-radius:8px;border:1px solid #c9d1d6}
+button{background:#07875a;color:#fff;border:0}
+button.alt{background:#fff;color:#07875a;border:1px solid #07875a}
+select{width:auto;float:right}
+h1{clear:both}
+[hidden]{display:none!important}
+nav{display:flex;gap:8px}
+.person{background:#fff;color:#17212b;border:1px solid #c9d1d6;text-align:left}
+#log{height:55vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:8px 0}
+#log div{max-width:80%;padding:8px 12px;border-radius:12px;background:#fff;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+#log div.me{background:#cdeede;align-self:flex-end}
+#send{display:flex;gap:8px}
+#send button{width:auto}
+</style>
+</head>
+<body>
+<main>
+<select id="lang"><option value="az">AZ</option><option value="en">EN</option><option value="ru">RU</option></select>
+<h1 data-t="title"></h1>
+<form id="auth">
+  <input id="name" maxlength="60" data-p="name">
+  <input id="email" type="email" required data-p="email">
+  <input id="pass" type="password" minlength="8" required data-p="pass">
+  <button data-t="login" value="login"></button>
+  <button class="alt" data-t="signup" value="signup"></button>
+</form>
+<nav id="nav" hidden>
+  <button id="tabChats" data-t="chats"></button>
+  <button id="tabProfile" class="alt" data-t="profile"></button>
+</nav>
+<section id="people" hidden>
+  <div id="list"></div>
+  <p id="empty" data-t="empty" hidden></p>
+</section>
+<section id="chat" hidden>
+  <button id="back" class="alt" data-t="back"></button>
+  <h2 id="peer"></h2>
+  <div id="log"></div>
+  <form id="send"><input id="text" maxlength="2000" autocomplete="off" data-p="write"><button data-t="send"></button></form>
+</section>
+<section id="profile" hidden>
+  <p id="who"></p>
+  <input id="myname" maxlength="60" data-p="name">
+  <button id="save" data-t="save"></button>
+  <button id="out" class="alt" data-t="logout"></button>
+</section>
+<p id="msg" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const T={
+ az:{title:"Xoş gəldiniz",name:"Ad (qeydiyyat üçün)",email:"E-poçt",pass:"Şifrə (ən azı 8 simvol)",login:"Daxil ol",signup:"Qeydiyyatdan keç",save:"Yadda saxla",logout:"Çıxış",saved:"Yadda saxlanıldı",check:"E-poçtunuzu yoxlayın",chats:"Söhbətlər",profile:"Profil",empty:"Hələ başqa istifadəçi yoxdur",back:"← Geri",write:"Mesaj yazın",send:"Göndər",noname:"Adsız"},
+ en:{title:"Welcome",name:"Name (for sign up)",email:"Email",pass:"Password (min. 8 characters)",login:"Log in",signup:"Sign up",save:"Save",logout:"Log out",saved:"Saved",check:"Check your email",chats:"Chats",profile:"Profile",empty:"No other users yet",back:"← Back",write:"Type a message",send:"Send",noname:"No name"},
+ ru:{title:"Добро пожаловать",name:"Имя (для регистрации)",email:"Эл. почта",pass:"Пароль (минимум 8 символов)",login:"Войти",signup:"Регистрация",save:"Сохранить",logout:"Выйти",saved:"Сохранено",check:"Проверьте почту",chats:"Чаты",profile:"Профиль",empty:"Других пользователей пока нет",back:"← Назад",write:"Напишите сообщение",send:"Отправить",noname:"Без имени"}
+};
+const $=id=>document.getElementById(id);
+let lang="az";
+try{lang=localStorage.getItem("lang")||"az"}catch(e){}
+function apply(){
+  document.documentElement.lang=$("lang").value=lang;
+  document.querySelectorAll("[data-t]").forEach(e=>e.textContent=T[lang][e.dataset.t]);
+  document.querySelectorAll("[data-p]").forEach(e=>e.placeholder=T[lang][e.dataset.p]);
+}
+$("lang").onchange=()=>{lang=$("lang").value;try{localStorage.setItem("lang",lang)}catch(e){}apply()};
+apply();
+
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const say=t=>$("msg").textContent=t;
+let user=null;
+
+let peer=null,channel=null;
+
+function view(name){
+  for(const v of ["people","chat","profile"])$(v).hidden=v!==name;
+  $("nav").hidden=!name||name==="chat";
+  $("tabChats").className=name==="people"?"":"alt";
+  $("tabProfile").className=name==="profile"?"":"alt";
+}
+
+async function loadPeople(){
+  const {data,error}=await db.from("profiles").select("id,full_name").neq("id",user.id).order("created_at",{ascending:false}).limit(100);
+  if(error)return say(error.message);
+  $("list").replaceChildren(...data.map(p=>{
+    const b=document.createElement("button");
+    b.className="person";
+    b.textContent=p.full_name||T[lang].noname;
+    b.onclick=()=>openChat(p);
+    return b;
+  }));
+  $("empty").hidden=data.length>0;
+}
+
+function addMessage(m){
+  if(!peer||(m.sender_id!==peer.id&&m.receiver_id!==peer.id)||$("m"+m.id))return;
+  const d=document.createElement("div");
+  d.id="m"+m.id;
+  d.textContent=m.body;
+  if(m.sender_id===user.id)d.className="me";
+  const after=[...$("log").children].find(x=>Number(x.id.slice(1))>m.id);
+  $("log").insertBefore(d,after??null);
+  $("log").scrollTop=$("log").scrollHeight;
+}
+
+async function loadMessages(){
+  if(!peer)return;
+  const me=user.id,other=peer.id;
+  const {data,error}=await db.from("messages").select("*")
+    .or(`and(sender_id.eq.${me},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${me})`)
+    .order("id",{ascending:false}).limit(100);
+  if(error)return say(error.message);
+  data.reverse().forEach(addMessage);
+}
+
+function openChat(p){
+  peer=p;say("");
+  $("peer").textContent=p.full_name||T[lang].noname;
+  $("log").replaceChildren();
+  view("chat");
+  loadMessages();
+}
+
+async function show(session){
+  const next=session?.user??null;
+  if(next&&next.id===user?.id)return;
+  user=next;peer=null;
+  if(channel){db.removeChannel(channel);channel=null}
+  $("auth").hidden=!!user;
+  $("list").replaceChildren();$("log").replaceChildren();
+  if(!user)return view(null);
+  view("people");
+  $("who").textContent=user.email;
+  channel=db.channel("inbox")
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"receiver_id=eq."+user.id},e=>addMessage(e.new))
+    .subscribe(status=>{if(status==="SUBSCRIBED")loadMessages()});
+  loadPeople();
+  const {data,error}=await db.from("profiles").select("full_name").eq("id",user.id).single();
+  if(error)say(error.message); else $("myname").value=data.full_name;
+}
+db.auth.onAuthStateChange((_e,s)=>setTimeout(()=>show(s),0));
+
+$("tabChats").onclick=()=>{say("");view("people");loadPeople()};
+$("tabProfile").onclick=()=>{say("");view("profile")};
+$("back").onclick=()=>{peer=null;say("");view("people");loadPeople()};
+$("send").onsubmit=async e=>{
+  e.preventDefault();
+  const body=$("text").value.trim();
+  if(!body||!peer)return;
+  $("text").value="";
+  const {data,error}=await db.from("messages").insert({receiver_id:peer.id,body}).select().single();
+  if(error){$("text").value=body;say(error.message)} else {say("");addMessage(data)}
+};
+
+$("auth").onsubmit=async e=>{
+  e.preventDefault();say("");
+  const email=$("email").value,password=$("pass").value;
+  const {data,error}=e.submitter?.value==="signup"
+    ?await db.auth.signUp({email,password,options:{data:{full_name:$("name").value.trim()}}})
+    :await db.auth.signInWithPassword({email,password});
+  if(error)say(error.message); else if(!data.session)say(T[lang].check);
+};
+$("save").onclick=async()=>{
+  const {error}=await db.from("profiles").update({full_name:$("myname").value.trim()}).eq("id",user.id);
+  say(error?error.message:T[lang].saved);
+};
+$("out").onclick=async()=>{say("");await db.auth.signOut()};
+</script>
+</body>
+</html>
