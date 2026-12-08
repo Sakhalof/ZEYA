@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZEYA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#fff;color:#111}
+main{max-width:480px;margin:0 auto;padding-bottom:72px}
+header{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;background:#fff;border-bottom:1px solid #e6e6e6;padding:8px 14px}
+.logo{font-size:26px;font-weight:800;letter-spacing:3px;color:#07875a}
+select{border:1px solid #ddd;border-radius:8px;padding:6px;background:#fff}
+input,button{font:inherit;font-size:16px}
+input{width:100%;padding:12px;margin:5px 0;border:1px solid #ddd;border-radius:10px;background:#fafafa}
+button{width:100%;padding:11px;margin:5px 0;border:0;border-radius:10px;background:#07875a;color:#fff;font-weight:600}
+button.alt{background:#efefef;color:#111}
+button.plain{width:auto;background:none;color:#111;padding:6px;margin:0}
+[hidden]{display:none!important}
+.pad{padding:12px 16px}
+#auth{padding:48px 24px}
+#auth .logo{display:block;text-align:center;font-size:44px;margin-bottom:24px}
+.avatar{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#d7efe4;color:#07875a;font-weight:700;text-transform:uppercase}
+.avatar.big{width:84px;height:84px;font-size:34px}
+.who{display:flex;align-items:center;gap:10px}
+article{border-bottom:1px solid #eee;padding-bottom:10px;overflow-wrap:anywhere}
+article .who{padding:10px 12px}
+article img{width:100%;display:block;background:#f3f3f3}
+article .row{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}
+article p{margin:2px 14px}
+article small{margin:0 14px;color:#888}
+.empty{text-align:center;color:#888;padding:40px 16px}
+.person{display:flex;align-items:center;gap:12px;background:none;color:#111;text-align:left;margin:0;padding:10px 16px}
+#chatTop{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid #eee}
+#log{height:calc(100dvh - 190px);overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:10px}
+#log div{max-width:78%;padding:9px 13px;border-radius:18px;background:#efefef;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+#log div.me{background:#07875a;color:#fff;align-self:flex-end}
+#send{display:flex;gap:8px;padding:0 10px}
+#send button{width:auto;padding:0 16px}
+#preview{width:100%;border-radius:12px;margin-bottom:8px}
+.head{display:flex;align-items:center;gap:24px}
+.stats{display:flex;gap:28px;text-align:center}
+.stats b{display:block;font-size:20px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+#grid img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+nav{position:fixed;bottom:0;left:0;right:0;max-width:480px;margin:0 auto;display:flex;background:#fff;border-top:1px solid #e6e6e6}
+nav button{background:none;color:#999;margin:0;border-radius:0;padding:12px}
+nav button.on{color:#07875a}
+nav svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+dialog{width:min(94vw,440px);max-height:90vh;padding:0;border:0;border-radius:14px}
+#msg{text-align:center;color:#555;padding:0 16px}
+#msg:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><span class="logo">ZEYA</span><select id="lang"><option value="az">AZ</option><option value="en">EN</option><option value="ru">RU</option></select></header>
+<p id="msg" role="status"></p>
+<form id="auth">
+  <span class="logo">ZEYA</span>
+  <input id="name" maxlength="60" data-p="name">
+  <input id="email" type="email" required data-p="email">
+  <input id="pass" type="password" minlength="8" required data-p="pass">
+  <button data-t="login" value="login"></button>
+  <button class="alt" data-t="signup" value="signup"></button>
+</form>
+<section id="home" hidden>
+  <div id="feed"></div>
+  <p id="nofeed" class="empty" data-t="nofeed" hidden></p>
+</section>
+<section id="add" class="pad" hidden>
+  <form id="post">
+    <img id="preview" alt="" hidden>
+    <input id="photo" type="file" accept="image/*" required>
+    <input id="caption" maxlength="500" data-p="caption">
+    <button id="share" data-t="share"></button>
+  </form>
+</section>
+<section id="people" hidden>
+  <div id="list"></div>
+  <p id="empty" class="empty" data-t="empty" hidden></p>
+</section>
+<section id="chat" hidden>
+  <div id="chatTop"><button id="back" class="plain" data-t="back"></button><b id="peer"></b></div>
+  <div id="log"></div>
+  <form id="send"><input id="text" maxlength="2000" autocomplete="off" data-p="write"><button data-t="send"></button></form>
+</section>
+<section id="profile" hidden>
+  <div class="pad">
+    <div class="head"><span id="myavatar" class="avatar big"></span><div class="stats"><div><b id="nposts">0</b><span data-t="posts"></span></div><div><b id="nlikes">0</b><span data-t="likes"></span></div></div></div>
+    <p><b id="mytitle"></b><br><small id="who"></small></p>
+    <button id="edit" class="alt" data-t="edit"></button>
+    <div id="editor" hidden>
+      <input id="myname" maxlength="60" data-p="name">
+      <button id="save" data-t="save"></button>
+      <button id="out" class="alt" data-t="logout"></button>
+    </div>
+  </div>
+  <div id="grid"></div>
+</section>
+<dialog id="one"></dialog>
+<nav id="nav" hidden>
+  <button id="tabFeed" data-a="feed"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10H3z"/></svg></button>
+  <button id="tabAdd" data-a="share"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/></svg></button>
+  <button id="tabChats" data-a="chats"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-12 7l-6 2 2-5a8 8 0 1 1 16-4z"/></svg></button>
+  <button id="tabProfile" data-a="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></svg></button>
+</nav>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+const T={
+ az:{title:"Xoş gəldiniz",name:"Ad (qeydiyyat üçün)",email:"E-poçt",pass:"Şifrə (ən azı 8 simvol)",login:"Daxil ol",signup:"Qeydiyyatdan keç",save:"Yadda saxla",logout:"Çıxış",saved:"Yadda saxlanıldı",check:"E-poçtunuzu yoxlayın",chats:"Söhbətlər",profile:"Profil",empty:"Hələ başqa istifadəçi yoxdur",back:"← Geri",write:"Mesaj yazın",send:"Göndər",noname:"Adsız",feed:"Lent",caption:"Açıqlama yazın",share:"Paylaş",nofeed:"Hələ paylaşım yoxdur",del:"Sil",posts:"paylaşım",likes:"bəyənmə",edit:"Profili redaktə et",close:"Bağla",report:"Şikayət",reported:"Şikayət göndərildi",sure:"Silinsin?"},
+ en:{title:"Welcome",name:"Name (for sign up)",email:"Email",pass:"Password (min. 8 characters)",login:"Log in",signup:"Sign up",save:"Save",logout:"Log out",saved:"Saved",check:"Check your email",chats:"Chats",profile:"Profile",empty:"No other users yet",back:"← Back",write:"Type a message",send:"Send",noname:"No name",feed:"Feed",caption:"Write a caption",share:"Share",nofeed:"No posts yet",del:"Delete",posts:"posts",likes:"likes",edit:"Edit profile",close:"Close",report:"Report",reported:"Report sent",sure:"Delete this post?"},
+ ru:{title:"Добро пожаловать",name:"Имя (для регистрации)",email:"Эл. почта",pass:"Пароль (минимум 8 символов)",login:"Войти",signup:"Регистрация",save:"Сохранить",logout:"Выйти",saved:"Сохранено",check:"Проверьте почту",chats:"Чаты",profile:"Профиль",empty:"Других пользователей пока нет",back:"← Назад",write:"Напишите сообщение",send:"Отправить",noname:"Без имени",feed:"Лента",caption:"Добавьте подпись",share:"Опубликовать",nofeed:"Публикаций пока нет",del:"Удалить",posts:"посты",likes:"лайки",edit:"Редактировать профиль",close:"Закрыть",report:"Жалоба",reported:"Жалоба отправлена",sure:"Удалить публикацию?"}
+};
+const $=id=>document.getElementById(id);
+let lang="az";
+try{lang=localStorage.getItem("lang")||"az"}catch(e){}
+function apply(){
+  document.documentElement.lang=$("lang").value=lang;
+  document.querySelectorAll("[data-t]").forEach(e=>e.textContent=T[lang][e.dataset.t]);
+  document.querySelectorAll("[data-a]").forEach(e=>e.ariaLabel=T[lang][e.dataset.a]);
+  document.querySelectorAll("[data-p]").forEach(e=>e.placeholder=T[lang][e.dataset.p]);
+}
+$("lang").onchange=()=>{lang=$("lang").value;try{localStorage.setItem("lang",lang)}catch(e){}apply()};
+apply();
+
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const say=t=>$("msg").textContent=t;
+let user=null;
+
+let peer=null,channel=null;
+
+function view(name){
+  for(const v of ["home","add","people","chat","profile"])$(v).hidden=v!==name;
+  $("nav").hidden=!name||name==="chat";
+  for(const [id,v] of [["tabFeed","home"],["tabAdd","add"],["tabChats","people"],["tabProfile","profile"]])$(id).className=v===name?"on":"";
+  window.scrollTo(0,0);
+}
+
+const el=(tag,text="",cls="")=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e};
+const avatar=name=>el("span",[...(name||"?")][0],"avatar");
+const url=path=>db.storage.from("photos").getPublicUrl(path).data.publicUrl;
+const FIELDS="id,user_id,image_path,caption,created_at,profiles!posts_user_id_fkey(full_name),likes(user_id)";
+
+async function loadPeople(){
+  const {data,error}=await db.from("profiles").select("id,full_name").neq("id",user.id).order("created_at",{ascending:false}).limit(100);
+  if(error)return say(error.message);
+  $("list").replaceChildren(...data.map(p=>{
+    const b=el("button","","person");
+    b.append(avatar(p.full_name),el("span",p.full_name||T[lang].noname));
+    b.onclick=()=>openChat(p);
+    return b;
+  }));
+  $("empty").hidden=data.length>0;
+}
+
+function addMessage(m){
+  if(!peer||(m.sender_id!==peer.id&&m.receiver_id!==peer.id)||$("m"+m.id))return;
+  const d=document.createElement("div");
+  d.id="m"+m.id;
+  d.textContent=m.body;
+  if(m.sender_id===user.id)d.className="me";
+  const after=[...$("log").children].find(x=>Number(x.id.slice(1))>m.id);
+  $("log").insertBefore(d,after??null);
+  $("log").scrollTop=$("log").scrollHeight;
+}
+
+async function loadMessages(){
+  if(!peer)return;
+  const me=user.id,other=peer.id;
+  const {data,error}=await db.from("messages").select("*")
+    .or(`and(sender_id.eq.${me},receiver_id.eq.${other}),and(sender_id.eq.${other},receiver_id.eq.${me})`)
+    .order("id",{ascending:false}).limit(100);
+  if(error)return say(error.message);
+  data.reverse().forEach(addMessage);
+}
+
+function openChat(p){
+  peer=p;say("");
+  $("peer").textContent=p.full_name||T[lang].noname;
+  $("log").replaceChildren();
+  view("chat");
+  loadMessages();
+}
+
+function card(p){
+  const name=p.profiles?.full_name||T[lang].noname;
+  const a=el("article"),top=el("div","","who"),row=el("div","","row"),img=el("img");
+  top.append(avatar(name),el("b",name));
+  img.src=url(p.image_path);img.loading="lazy";img.alt=p.caption;
+  let liked=p.likes.some(l=>l.user_id===user.id),count=p.likes.length;
+  const like=el("button","","plain"),other=el("button",T[lang][p.user_id===user.id?"del":"report"],"plain");
+  const paint=()=>{like.textContent=(liked?"❤️ ":"🤍 ")+count};
+  paint();
+  like.onclick=async()=>{
+    like.disabled=true;
+    const {error}=liked
+      ?await db.from("likes").delete().eq("post_id",p.id).eq("user_id",user.id)
+      :await db.from("likes").insert({post_id:p.id});
+    if(error)say(error.message); else {liked=!liked;count+=liked?1:-1;paint()}
+    like.disabled=false;
+  };
+  other.onclick=async()=>{
+    if(p.user_id===user.id){
+      if(!confirm(T[lang].sure))return;
+      const {error}=await db.from("posts").delete().eq("id",p.id);
+      if(error)return say(error.message);
+      a.remove();
+      await db.storage.from("photos").remove([p.image_path]);
+      if($("one").open){$("one").close();loadProfile()}
+    }else{
+      const {error}=await db.from("reports").insert({post_id:p.id});
+      if(error&&error.code!=="23505")return say(error.message);
+      alert(T[lang].reported);
+    }
+  };
+  row.append(like,other);
+  a.append(top,img,row);
+  if(p.caption)a.append(el("p",p.caption));
+  if(p.created_at)a.append(el("small",new Date(p.created_at).toLocaleDateString("az-AZ")));
+  return a;
+}
+
+function showName(name){
+  $("myname").value=name;
+  $("mytitle").textContent=name||T[lang].noname;
+  $("myavatar").textContent=[...(name||"?")][0];
+}
+
+async function loadProfile(){
+  const {data,error}=await db.from("posts").select(FIELDS).eq("user_id",user.id).order("id",{ascending:false});
+  if(error)return say(error.message);
+  $("nposts").textContent=data.length;
+  $("nlikes").textContent=data.reduce((n,p)=>n+p.likes.length,0);
+  $("grid").replaceChildren(...data.map(p=>{
+    const img=el("img");
+    img.src=url(p.image_path);img.loading="lazy";img.alt=p.caption;
+    img.onclick=()=>{
+      const close=el("button",T[lang].close,"alt");
+      close.onclick=()=>{$("one").close();loadProfile()};
+      $("one").replaceChildren(card(p),close);
+      $("one").showModal();
+    };
+    return img;
+  }));
+}
+
+async function loadFeed(){
+  const {data,error}=await db.from("posts").select(FIELDS).order("id",{ascending:false}).limit(30);
+  if(error)return say(error.message);
+  $("feed").replaceChildren(...data.map(card));
+  $("nofeed").hidden=data.length>0;
+}
+
+// Şəkli kiçildir (yaddaşa qənaət) və içindəki yer məlumatını silir
+async function shrink(file){
+  const img=await createImageBitmap(file);
+  const k=Math.min(1,1080/Math.max(img.width,img.height));
+  const c=el("canvas");
+  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("image")),"image/jpeg",0.8));
+}
+
+$("photo").onchange=()=>{
+  const f=$("photo").files[0];
+  $("preview").hidden=!f;
+  if(f)$("preview").src=URL.createObjectURL(f);
+};
+
+$("post").onsubmit=async e=>{
+  e.preventDefault();
+  const file=$("photo").files[0];
+  if(!file)return;
+  $("share").disabled=true;say("…");
+  try{
+    const path=user.id+"/"+Date.now()+".jpg";
+    const up=await db.storage.from("photos").upload(path,await shrink(file),{contentType:"image/jpeg"});
+    if(up.error)throw up.error;
+    const {error}=await db.from("posts").insert({image_path:path,caption:$("caption").value.trim()});
+    if(error)throw error;
+    $("post").reset();$("preview").hidden=true;say("");
+    view("home");await loadFeed();
+  }catch(err){say(err.message)}
+  $("share").disabled=false;
+};
+
+async function show(session){
+  const next=session?.user??null;
+  if(next&&next.id===user?.id)return;
+  user=next;peer=null;
+  if(channel){db.removeChannel(channel);channel=null}
+  $("auth").hidden=!!user;
+  $("list").replaceChildren();$("log").replaceChildren();$("feed").replaceChildren();$("grid").replaceChildren();$("editor").hidden=true;
+  if($("one").open)$("one").close();
+  if(!user)return view(null);
+  view("home");
+  $("who").textContent=user.email;
+  channel=db.channel("inbox")
+    .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"receiver_id=eq."+user.id},e=>addMessage(e.new))
+    .subscribe(status=>{if(status==="SUBSCRIBED")loadMessages()});
+  loadFeed();
+  const {data,error}=await db.from("profiles").select("full_name").eq("id",user.id).single();
+  if(error)say(error.message); else showName(data.full_name);
+}
+db.auth.onAuthStateChange((_e,s)=>setTimeout(()=>show(s),0));
+
+$("tabFeed").onclick=()=>{say("");view("home");loadFeed()};
+$("tabChats").onclick=()=>{say("");view("people");loadPeople()};
+$("tabProfile").onclick=()=>{say("");view("profile");loadProfile()};
+$("tabAdd").onclick=()=>{say("");view("add")};
+$("edit").onclick=()=>{$("editor").hidden=!$("editor").hidden};
+$("back").onclick=()=>{peer=null;say("");view("people");loadPeople()};
+$("send").onsubmit=async e=>{
+  e.preventDefault();
+  const body=$("text").value.trim();
+  if(!body||!peer)return;
+  $("text").value="";
+  const {data,error}=await db.from("messages").insert({receiver_id:peer.id,body}).select().single();
+  if(error){$("text").value=body;say(error.message)} else {say("");addMessage(data)}
+};
+
+$("auth").onsubmit=async e=>{
+  e.preventDefault();say("");
+  const email=$("email").value,password=$("pass").value;
+  const {data,error}=e.submitter?.value==="signup"
+    ?await db.auth.signUp({email,password,options:{data:{full_name:$("name").value.trim()}}})
+    :await db.auth.signInWithPassword({email,password});
+  if(error)say(error.message); else if(!data.session)say(T[lang].check);
+};
+$("save").onclick=async()=>{
+  const {error}=await db.from("profiles").update({full_name:$("myname").value.trim()}).eq("id",user.id);
+  if(!error)showName($("myname").value.trim());
+  say(error?error.message:T[lang].saved);
+};
+$("out").onclick=async()=>{say("");await db.auth.signOut()};
+</script>
+</body>
+</html>
